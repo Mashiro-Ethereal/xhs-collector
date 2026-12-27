@@ -1,0 +1,61 @@
+--- a/node_modules/@jackwener/opencli/clis/xiaohongshu/search.js
++++ b/node_modules/@jackwener/opencli/clis/xiaohongshu/search.js
+@@ -445,7 +445,8 @@
+           // The AI route percent-encodes the keyword twice, so one decode is still encoded.
+           let decodedKeyword = keyword;
+           try { decodedKeyword = keyword === null ? null : decodeURIComponent(keyword); } catch { decodedKeyword = keyword; }
+-          const resultPath = location.pathname === '/search_result' || location.pathname === '/search_result_ai';
++          const route = location.pathname.replace(/\\/$/, '');
++          const resultPath = route === '/search_result' || route === '/search_result_ai';
+           if (resultPath && (keyword === query || decodedKeyword === query) &&
+               (searchRendered || document.querySelector('.search-empty-wrapper'))) {
+             return { status: 'ok', detail: location.pathname };
+@@ -550,6 +551,7 @@
+         const triggers = () => visibleMatches(document, '.search-layout__top > .filter, .filter.ai-chat-filter');
+
+         const openPanel = async () => {
++          let hoverAt = -1;
+           let clicked = false;
+           for (let attempt = 0; attempt < 16; attempt++) {
+             if (authBlocked()) return { status: 'auth', detail: 'login_wall' };
+@@ -558,7 +560,13 @@
+             if (currentPanels.length > 1) return { status: 'layout', detail: 'ambiguous_filter_panel' };
+             const currentTriggers = triggers();
+             if (currentTriggers.length > 1) return { status: 'layout', detail: 'ambiguous_filter_trigger' };
+-            if (!clicked && currentTriggers.length === 1) {
++            // The desktop panel opens on hover. Keep click for click-only layouts.
++            if (currentTriggers.length === 1 && hoverAt < 0) {
++              const trigger = currentTriggers[0];
++              trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
++              trigger.dispatchEvent(new MouseEvent('mouseenter'));
++              hoverAt = attempt;
++            } else if (!clicked && currentTriggers.length === 1 && attempt - hoverAt >= 5) {
+               currentTriggers[0].click();
+               clicked = true;
+             }
+@@ -622,9 +630,10 @@
+           while (Date.now() - clickedAt < 2500) {
+             if (authBlocked()) return { status: 'auth', detail: 'login_wall' };
+             if (locationBlocked()) return { status: 'location', detail: 'geolocation_denied' };
+-            const currentPanels = panels();
+-            if (currentPanels.length === 1) {
+-              found = findOption(currentPanels[0], request);
++            // Selecting a chip can dismiss the panel while the new feed loads.
++            const current = await openPanel();
++            if (current.status === 'ok') {
++              found = findOption(current.panel, request);
+               if (found.status === 'ok' && isActive(found.option)) {
+                 becameActive = true;
+                 break;
+@@ -656,8 +665,9 @@
+           if (stableSamples < 3) {
+             return { status: 'timeout', detail: request.group + '/' + request.option };
+           }
+-          const finalPanels = panels();
+-          const finalFound = finalPanels.length === 1 ? findOption(finalPanels[0], request) : null;
++          const finalPanel = await openPanel();
++          if (finalPanel.status !== 'ok') return finalPanel;
++          const finalFound = findOption(finalPanel.panel, request);
+           if (!finalFound || finalFound.status !== 'ok' || !isActive(finalFound.option)) {
+             return { status: 'inactive', detail: request.group + '/' + request.option };
+           }

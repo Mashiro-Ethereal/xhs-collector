@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "@jackwener/opencli": "2.1.0"
+  },
+  "name": "xhs-collector",
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "private": true,
+  "scripts": {
+    "setup": "git apply --whitespace=nowarn patches/xiaohongshu-search-2.1.0.patch",
+    "test": "python3 -m unittest discover -s scripts && node scripts/test_read.cjs"
+  }
+}
