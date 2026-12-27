@@ -68,6 +68,8 @@ def run(folder, entries=None, *, selected=None):
                 raise ValueError('请先运行 prepare')
             prompt = Path(__file__).with_name('screen.md').read_text(encoding='utf-8')
             db.execute('UPDATE search_batches SET prompt=? WHERE batch=?', (prompt, name))
+            if store.inputs(db, name, '搜索配置').get('类型') == '面经' or name.endswith('_招聘_搜索'):
+                store.put_inputs(db, name, '求职偏好', store.settings(db, '初筛偏好'))
 
         # 其他批次完成详情采集后，复用现有归档。已经做出的初筛判断仍保留。
         db.execute("""UPDATE batch_notes SET decision=?,reason='已有本地详情'
@@ -103,6 +105,8 @@ def run(folder, entries=None, *, selected=None):
             print(f'初筛完成，共 {len(notes)} 篇，{stats}，采集队列 {size} 篇。')
             return
         config = store.inputs(db, name, '搜索配置')
+        if prefs := store.inputs(db, name, '求职偏好'):
+            config['求职偏好'] = prefs
         page = [candidate(db, name, notes[n]) for n in pending[:PAGE]]
     print(prompt)
     print('批次', name, '剩余', len(pending), '篇。本批命中和历史命中按 [搜索词, 排名] 列出。')

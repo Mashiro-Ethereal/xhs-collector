@@ -419,11 +419,18 @@ def main():
     parser.add_argument('action', choices=['check', 'run', 'comments'])
     parser.add_argument('batch', help='采集批次下以 _搜索 结尾的目录名')
     parser.add_argument('numbers', nargs='*', type=int, help='可选，只处理指定全局编号')
+    parser.add_argument('--finish',action='store_true',help='采集后进入面经整理，打印下一步待办')
     args = parser.parse_args()
+    if args.finish and args.action == 'check':
+        parser.error('check 只做离线核对')
     if Path(args.batch).name != args.batch:
         parser.error('只填写批次目录名')
     try:
-        return run(search.BATCHES / args.batch, args.action, args.numbers)
+        result = run(search.BATCHES / args.batch, args.action, args.numbers)
+        if args.finish and result in (0, 2):
+            import finish
+            return finish.run(args.batch, args.numbers) or result
+        return result
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
         parser.exit(1,f'流程中止，{exc}\n')
 

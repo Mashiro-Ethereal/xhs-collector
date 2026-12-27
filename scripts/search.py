@@ -67,10 +67,25 @@ def make_plan(config, templates):
 def initialize():
     ADMIN.mkdir(exist_ok=True)
     (ADMIN / 'opencli').mkdir(exist_ok=True)
+    (ADMIN / 'notes').mkdir(exist_ok=True)
+    preferences = ADMIN / 'preferences.json'
+    if not preferences.exists():
+        write(preferences, read(ROOT / 'examples/preferences.json'))
+    prefs = read(preferences)
+    if not isinstance(prefs, dict) or not all(isinstance(v, str) or
+            (isinstance(v, list) and all(isinstance(x, str) for x in v)) for v in prefs.values()):
+        raise ValueError('求职偏好应为 JSON 对象，各项填写文本或文本列表')
     with sqlite3.connect(ADMIN / store.DB) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='search_batches'").fetchone():
             db.executescript(store.SCHEMA)
+        store.configure(db, '初筛偏好', '', prefs)
+        db.execute('CREATE TABLE IF NOT EXISTS standard_questions(code TEXT PRIMARY KEY,section TEXT,topic TEXT,question TEXT,focus TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS questions(id TEXT,seq INTEGER,round TEXT,source TEXT,tag TEXT,text TEXT,PRIMARY KEY(id,seq))')
+        db.execute('CREATE TABLE IF NOT EXISTS question_map(id TEXT,seq INTEGER,code TEXT,PRIMARY KEY(id,seq))')
     db.close()
+    import full_review, dedup, intel_summary, jobs
+    for part in (full_review, dedup, intel_summary, jobs):
+        part.initialize()
     print('已就绪', ADMIN)
 
 
@@ -92,16 +107,27 @@ def configure(args):
     if not 1 <= args.limit <= 20:
         raise ValueError('每词条数范围为 1 到 20')
     config = {'主题': topic, '搜索词': queries, '排序': '最新' if args.latest else '综合',
-              '每词条数': str(args.limit), '目标': clean(args.goal or topic),
+              '每词条数': str(args.limit), '目标': clean(args.goal or (topic + ' 面经与求职情报' if args.interview else topic)),
+              '类型': '面经' if args.interview else '通用',
               '评论模式': args.comments or ('interview' if args.interview else 'sample')}
     with store.connect(ADMIN) as db:
         store.configure(db, '主题', topic, config)
+        if args.interview:
+            store.configure(db, '公司', topic, fields)
+        else:
+            db.execute("DELETE FROM collection_settings WHERE section='公司' AND owner=?", (topic,))
     run('preview', topic)
 
 
-def load_plan(topic):
+def load_plan(topic, jobs=False):
     with store.connect(ADMIN, readonly=True) as db:
         config = store.settings(db, '主题', topic)
+        if jobs:
+            fields = store.settings(db, '公司', topic)
+            if not fields or not config:
+                raise ValueError('招聘专搜请先用 configure 主题 --interview 配置公司')
+            queries = make_plan(fields, store.settings(db, '招聘搜索词'))['queries']
+            config.update(搜索词=queries, 排序='招聘·最新', 评论模式='full', 目标='提取明确在招的相关岗位和申请条件')
     if not config:
         raise ValueError('请先用 configure 设置主题和搜索词')
     return dict(config=config, queries=config['搜索词'], limit=int(config['每词条数']))
@@ -153,7 +179,7 @@ def collect(db, batch):
     for pos, query, mode in terms:
         started = None
         try:
-            options = {'latest': True} if mode == '最新' else {}
+            options = {'latest': True} if mode in ('最新','招聘·最新') else {}
             with pacing.access(ADMIN, '搜索', f'{name}/{pos}') as metrics:
                 started = now()
                 hits = parse_hits(json.loads(request(query, batch['term_limit'], **options)))
@@ -196,11 +222,11 @@ def report(db, name, terms):
     print(summary)
 
 
-def run(action, name):
+def run(action, name, jobs=False):
     if Path(name).name != name or name in ('', '.', '..'):
         raise ValueError('请提供主题名或批次名')
     if action == 'preview':
-        plan = load_plan(name)
+        plan = load_plan(name, jobs)
         print(f"{name} 共 {len(plan['queries'])} 组，每组最多 {plan['limit']} 条")
         print('排序', plan['config']['排序'], '评论模式', plan['config']['评论模式'], '目标', plan['config']['目标'])
         for i, query in enumerate(plan['queries'], 1):
@@ -211,12 +237,18 @@ def run(action, name):
             pending = db.execute('SELECT batch FROM search_batches WHERE topic=? AND publication IS NULL',
                                  (name,)).fetchone()
             if pending:
+                mode = db.execute('SELECT filters FROM search_terms WHERE batch=? AND pos=1',
+                                  (pending['batch'],)).fetchone()[0]
+                if (mode == '招聘·最新') != jobs:
+                    raise ValueError(f"同主题还有未完成批次，请先 resume {pending['batch']}")
                 name = pending['batch']
                 print('继续未完成的同主题批次，沿用已保存的搜索词。')
             else:
-                plan = load_plan(name)
+                plan = load_plan(name, jobs)
                 plan['created'] = now()
                 name = f"{datetime.now():%Y-%m-%d_%H%M%S_%f}_{name}_搜索"
+                if jobs:
+                    name = name.removesuffix('_搜索') + '_招聘_搜索'
                 with db:
                     store.create_batch(db, name, plan)
         batch = store.get_batch(db, name)
@@ -265,6 +297,8 @@ def main():
     for action, help_text in [('preview','预览搜索词'), ('run','开始或继续搜索'),
                               ('resume','按批次续搜'), ('merge','离线合并批次')]:
         sub = actions.add_parser(action, help=help_text)
+        if action in ('preview','run'):
+            sub.add_argument('--jobs', action='store_true', help='招聘专搜，按最新排序并采全量评论')
         sub.add_argument('name', help='主题名' if action in ('preview','run') else '批次名')
     config = actions.add_parser('configure', help='配置主题并预览')
     config.add_argument('name', help='主题名，面经模式下填写公司名')
@@ -289,13 +323,13 @@ def main():
         if args.action == 'configure':
             return configure(args)
         if args.action == 'preview':
-            return run(args.action, args.name)
+            return run(args.action, args.name, getattr(args, 'jobs', False))
         # 同一时间只允许一个搜索进程分配全局编号。
         BATCHES.mkdir(exist_ok=True)
         fd = os.open(BATCHES, os.O_RDONLY)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            run(args.action, args.name)
+            run(args.action, args.name, getattr(args, 'jobs', False))
         finally:
             os.close(fd)
     except BlockingIOError:

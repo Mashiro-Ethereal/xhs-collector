@@ -1,5 +1,8 @@
 """从空目录开始，使用模拟的搜索响应和详情页走完本地流程。"""
 import io
+import json
+import demo
+import search_db as store
 import subprocess
 import sys
 import tempfile
@@ -64,6 +67,22 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('徒步 甲 面试', plan['queries'])
         self.assertIn('徒步 乙 面经', plan['queries'])
         self.assertEqual(plan['config']['评论模式'], 'interview')
+
+    def test_demo_starts_from_empty_bank(self):
+        root = search.ADMIN / 'demo'
+        demo.build(root)
+        with store.connect(root, True) as db:
+            self.assertEqual(tuple(db.execute('SELECT code,wordings,notes FROM bank_counts').fetchone()),
+                             ('CO01', 2, 2))
+            self.assertEqual(db.execute('SELECT count(*) FROM job_current').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT count(*) FROM intel_current').fetchone()[0], 2)
+            self.assertEqual(list(db.execute('PRAGMA foreign_key_check')), [])
+        contents = (root / '统一题库.html').read_text().split('const data=', 1)[1]
+        data = json.JSONDecoder().raw_decode(contents)[0]
+        self.assertEqual(data['knowledge']['links']['CO01'], ['binary-search/bounds'])
+        self.assertEqual(data['study']['items']['CO01']['level'], 'P0')
+        with store.connect(search.ADMIN, True) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM notes').fetchone()[0], 0)
 
     def test_installed_adapter_and_reader_syntax(self):
         js = fetch.script().replace('/*DETAIL_OPTIONS*/', '{blocked,interview:true}')
