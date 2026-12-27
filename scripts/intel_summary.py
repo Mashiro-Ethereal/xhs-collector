@@ -155,7 +155,7 @@ def prepare(db, company=None, team=None, topic=None):
     if not row:
         print('该范围没有待汇总材料。')
         return
-    print((search.ROOT/'prompts'/'AI情报汇总提示词.md').read_text(encoding='utf-8'))
+    print((search.ROOT/'prompts'/'intel.md').read_text(encoding='utf-8'))
     print(json.dumps(dict(任务=row['task'], 公司=row['company'], 团队=row['team'], 主题=row['topic'],
         求职偏好=store.settings(db,'初筛偏好'), 资料=list(sources(db,row['task']).values())),ensure_ascii=False))
 

@@ -36,8 +36,6 @@ class ReviewTests(unittest.TestCase):
         self.enterContext(patch.object(search,'ADMIN',admin))
         self.out = self.enterContext(redirect_stdout(io.StringIO()))
         init_database(admin)
-        for prompt in ('AI初筛提示词.md','AI全文研判提示词.md'):
-            (admin/prompt).write_text('仅测试',encoding='utf-8')
         self.uid = '1'*24
         url = 'https://www.xiaohongshu.com/explore/' + self.uid + '?token=secret'
         seed_batch(admin,self.batch.name,{'词':[dict(url=url,title='面经',rank=1),

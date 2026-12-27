@@ -166,7 +166,6 @@ class FinishTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'未返回有效结果'):
                 finish.run(self.batch,[1],session=False)
         self.assertFalse((self.base/'公司情报.html').exists())
-        (search.ADMIN/'AI情报汇总提示词.md').write_text('测试')
         with patch('finish.subprocess.run',side_effect=cli):
             self.assertEqual(finish.run(self.batch,[1],session=False),0)
         self.assertIn('full_review.py',outputs[0])

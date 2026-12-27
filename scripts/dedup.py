@@ -278,7 +278,7 @@ def main():
                     if row is None:
                         print('当前没有待归题的面试题。')
                         return
-                    print((search.ROOT/'prompts'/'AI题库归题提示词.md').read_text(encoding='utf-8'))
+                    print((search.ROOT/'prompts'/'dedup.md').read_text(encoding='utf-8'))
                     print(json.dumps(dict(模块=modules(db), 题源=describe(db, row)), ensure_ascii=False))
                 elif args.action == 'show':
                     code = args.code.upper()

@@ -21,7 +21,6 @@ class IntelTests(unittest.TestCase):
         self.enterContext(patch.object(search,'ADMIN',self.admin))
         init_database(self.admin)
         full_review.initialize()
-        (self.admin/'AI情报汇总提示词.md').write_text('测试',encoding='utf-8')
         intel.initialize()
 
     def review(self, n, episodes, intel_flag=1):

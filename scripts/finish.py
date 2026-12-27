@@ -93,7 +93,7 @@ def decide(task):
             row = db.execute('SELECT * FROM intel_queue WHERE task=?',(number,)).fetchone()
             if not row:
                 raise ValueError('情报版本已变，请续办')
-            material = (search.ROOT/'prompts'/'AI情报汇总提示词.md').read_text() + '\n' + json.dumps(dict(
+            material = (search.ROOT/'prompts'/'intel.md').read_text() + '\n' + json.dumps(dict(
                 任务=number,公司=row['company'],团队=row['team'],主题=row['topic'],
                 求职偏好=store.settings(db,'初筛偏好'),资料=list(intel_summary.sources(db,number).values())),
                 ensure_ascii=False)

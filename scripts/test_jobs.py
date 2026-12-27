@@ -28,8 +28,6 @@ class JobsTests(unittest.TestCase):
         self.enterContext(patch.object(search.time,'sleep'))
         self.out=self.enterContext(redirect_stdout(io.StringIO()))
         init_database(admin)
-        for f in ('AI初筛提示词.md','AI招聘机会提示词.md'):
-            (admin/f).write_text('测试')
         with store.connect(admin) as db:
             store.configure(db, '公司', '甲', {'公司':'甲','目标团队':[], '人才计划':[]})
         full_review.initialize()

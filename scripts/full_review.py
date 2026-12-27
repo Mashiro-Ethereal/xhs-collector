@@ -155,7 +155,7 @@ def prepare(number=None,batch=None):
             old = db.execute("""SELECT archived FROM review_versions JOIN fetch_log ON fetch_seq=seq
                                 WHERE version=?""",(row['version'],)).fetchone()
             packet['上版评论数'] = old[0]
-        print((search.ROOT/'prompts'/'AI全文研判提示词.md').read_text(encoding='utf-8'))
+        print((search.ROOT/'prompts'/'review.md').read_text(encoding='utf-8'))
         print(json.dumps(dict(求职偏好=store.settings(db,'初筛偏好'),可用字段=FIELDS,可用口径=VOICES),
                          ensure_ascii=False))
         print(json.dumps(packet,ensure_ascii=False))

@@ -145,7 +145,7 @@ def prepare(db,root,n=None):
     old = [dict(r) for r in db.execute('SELECT * FROM job_entries WHERE rev=?',(row['rev'],))]
     candidates = [list(x) for x in db.execute("""SELECT job,company,team,role,category,city,n FROM job_current
                                                 ORDER BY company,job""")]
-    print((search.ROOT/'prompts'/'AI招聘机会提示词.md').read_text(encoding='utf8'))
+    print((search.ROOT/'prompts'/'jobs.md').read_text(encoding='utf8'))
     print(json.dumps(dict(**guard(row),偏好=store.settings(db,'初筛偏好'),历史或全文研判=items,
                         上版岗位=old,已有机会=candidates,资料=packet),ensure_ascii=False))
 
